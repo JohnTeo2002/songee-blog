@@ -1,6 +1,7 @@
 # build output
 dist/
 .vercel/
+src/content/blog/remote-posts/
 
 # dependencies
 node_modules/

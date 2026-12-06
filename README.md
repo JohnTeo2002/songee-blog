@@ -28,13 +28,16 @@ Everything author/site-identifying lives in **`src/consts.ts`** — name, site t
 
 ### From the website
 
-Open `/admin`, sign in with the authorized GitHub account, fill in the post
-details and MDX body, then click **Publish post**. The editor creates the
-frontmatter, commits the post to the configured GitHub branch, and Vercel
-deploys the new commit. The admin session expires after seven days.
+Open `/admin`, sign in with the site owner password, fill in the post details
+and MDX body, then click **Publish post**. The editor stores the post in private
+Vercel Blob and asks Vercel to rebuild the site. The post appears after that
+build finishes. The admin session expires after seven days.
 
-The website publisher requires the Vercel setup below. It fails closed until
-all required environment variables are configured.
+The publisher does not call GitHub or use GitHub credentials. Vercel still
+needs the project’s connected source repository to rebuild the static site.
+The publisher fails closed until you finish the Vercel setup below.
+The editor only creates posts. It does not provide edit, delete, backup, or
+export controls for posts stored in Blob.
 
 ### From the command line
 
@@ -52,7 +55,7 @@ Frontmatter fields:
 | `description` | yes | Used for the post summary and meta description |
 | `pubDate` | yes | `YYYY-MM-DD` |
 | `updatedDate` | no | Shown next to the publish date if present |
-| `tags` | yes | Must be from `BLOG_TAGS` in `src/consts.ts` |
+| `tags` | yes | Use 1 to 8 tags. Each tag must be 40 characters or fewer. |
 | `draft` | no (default `false`) | |
 | `canonicalUrl` | no | Set this if the post is also syndicated to Dev.to / Hashnode, so search engines credit the canonical source |
 
@@ -64,38 +67,46 @@ Frontmatter fields:
 ## Deployment
 
 Public pages are prerendered. The web publisher uses serverless functions in
-`api/` and is available on Vercel; local Astro preview only serves static pages.
+`api/` and is available on Vercel. Local Astro preview only serves static
+pages.
 
 **Vercel**
 - Framework preset: Astro (auto-detected)
 - Build command: `npm run build`
 - Output directory: `dist`
 - Connect the Vercel project to this GitHub repository and deploy from `main`.
-  Vercel deploys the `api/` functions alongside the static site; publishing
-  commits new posts to that branch to trigger production builds.
+  Vercel deploys the `api/` functions alongside the static site.
+- The build downloads published MDX files from private Vercel Blob before Astro
+  generates the static pages.
+- Publishing calls a Vercel Deploy Hook for `main`. The hook requires the
+  project to stay connected to its source repository, but the publisher does
+  not use GitHub OAuth, a GitHub token, or the GitHub API.
 
 #### Configure the web publisher
 
-1. Create a GitHub OAuth App with homepage URL `https://songee.dev` and
-   authorization callback URL `https://songee.dev/api/auth/callback`.
-2. Create a fine-grained GitHub token restricted to this repository, with
-   **Contents: Read and write** permission.
-3. Add these environment variables to the Vercel project (Production):
+1. Create a private Blob store from the Vercel project’s **Storage** tab.
+   Connect it to the **Production** and **Preview** environments.
+   Select **Add a read-write token env var to this connection** so Vercel
+   provides `BLOB_READ_WRITE_TOKEN`.
+2. Create a Vercel Deploy Hook for the `main` branch.
+   Add its URL as `VERCEL_DEPLOY_HOOK_URL`.
+3. Add these environment variables to the Vercel project:
 
-| Variable | Value |
-|---|---|
-| `ADMIN_GITHUB_LOGIN` | `JohnTeo2002` |
-| `ADMIN_BASE_URL` | `https://songee.dev` |
-| `GITHUB_OAUTH_CLIENT_ID` | OAuth App client ID |
-| `GITHUB_OAUTH_CLIENT_SECRET` | OAuth App client secret |
-| `ADMIN_SESSION_SECRET` | Random secret of at least 32 characters |
-| `GITHUB_TOKEN` | Fine-grained token from step 2 |
-| `GITHUB_REPOSITORY` | `JohnTeo2002/songee-blog` |
-| `GITHUB_BRANCH` | `main` |
+| Variable | Value | Environment |
+|---|---|---|
+| `ADMIN_PASSWORD` | Random password of at least 32 characters | Production |
+| `ADMIN_SESSION_SECRET` | Random secret of at least 32 characters | Production |
+| `VERCEL_DEPLOY_HOOK_URL` | Deploy Hook URL for the `main` branch | Production |
+| `BLOB_READ_WRITE_TOKEN` | Added by the private Blob connection | Production and Preview |
 
-Keep the OAuth client secret, session secret, and GitHub token in Vercel's
-environment-variable settings; never put them in browser code or commit them.
-Redeploy after adding or changing environment variables. Once deployed, open
+Keep the password, session secret, and Deploy Hook URL in Vercel’s environment
+settings. Do not put them in browser code or commit them. Vercel provides the
+Blob token through the project connection. Add the owner password, session
+secret, and Deploy Hook only to Production so preview deployments cannot
+publish posts.
+Generate separate values for the password and session secret with
+`openssl rand -base64 32`.
+Redeploy after changing environment variables. Then open
 `https://songee.dev/admin` to write and publish.
 
 Before deploying, update `SITE_URL` in `src/consts.ts` to your real domain — it feeds the sitemap, RSS feed, canonical URLs, and OpenGraph tags.

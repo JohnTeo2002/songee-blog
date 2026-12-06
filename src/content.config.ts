@@ -1,6 +1,5 @@
 import { defineCollection, z } from "astro:content";
 import { glob } from "astro/loaders";
-import { BLOG_TAGS } from "./consts";
 
 const blog = defineCollection({
   loader: glob({ pattern: "**/*.mdx", base: "./src/content/blog" }),
@@ -9,7 +8,7 @@ const blog = defineCollection({
     description: z.string(),
     pubDate: z.coerce.date(),
     updatedDate: z.coerce.date().optional(),
-    tags: z.array(z.enum(BLOG_TAGS)),
+    tags: z.array(z.string().trim().min(1).max(40)).min(1).max(8),
     draft: z.boolean().default(false),
     /** Set this when an article is also syndicated to Dev.to / Hashnode. */
     canonicalUrl: z.string().url().optional(),

@@ -7,8 +7,6 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BLOG_DIR = path.join(__dirname, "..", "src", "content", "blog");
 
-const VALID_TAGS = ["Applied AI", "Backend & Systems", "Algorithms", "Hardware"];
-
 function parseArgs(argv) {
   const args = argv.slice(2);
   const titleParts = [];
@@ -51,14 +49,17 @@ async function main() {
     process.exit(1);
   }
 
-  const resolvedTags = tags.length
-    ? tags.filter((t) => VALID_TAGS.includes(t))
-    : [];
-
-  if (tags.length && resolvedTags.length !== tags.length) {
-    console.warn(
-      `Warning: some tags were dropped — valid tags are: ${VALID_TAGS.join(", ")}`
-    );
+  const resolvedTags = [
+    ...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values(),
+  ];
+  if (
+    resolvedTags.length > 8 ||
+    resolvedTags.some(
+      (tag) => tag.length > 40 || /[\u0000-\u001f\u007f]/.test(tag)
+    )
+  ) {
+    console.error("Use up to 8 tags, each 40 characters or fewer.");
+    process.exit(1);
   }
 
   const date = todayISODate();
@@ -81,7 +82,7 @@ async function main() {
 title: "${title.replace(/"/g, '\\"')}"
 description: "One or two sentences summarizing this post."
 pubDate: ${date}
-tags: [${tagList.map((t) => `"${t}"`).join(", ")}]
+tags: [${tagList.map((tag) => JSON.stringify(tag)).join(", ")}]
 draft: true
 ---
 

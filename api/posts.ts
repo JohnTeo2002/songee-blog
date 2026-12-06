@@ -1,4 +1,4 @@
-import { BLOG_TAGS, type BlogTag } from "../src/consts.js";
+import { get, list, put } from "@vercel/blob";
 import {
   ADMIN_SESSION_COOKIE,
   isPublishingConfigured,
@@ -28,15 +28,28 @@ function validDate(value: unknown): value is string {
   );
 }
 
-function isValidTags(value: unknown): value is BlogTag[] {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((tag: unknown): tag is BlogTag =>
-      BLOG_TAGS.some((validTag) => validTag === tag)
-    ) &&
-    new Set(value).size === value.length
-  );
+function isValidTags(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 8) {
+    return false;
+  }
+
+  const seen = new Set<string>();
+  for (const tag of value) {
+    if (
+      typeof tag !== "string" ||
+      tag !== tag.trim() ||
+      tag.length === 0 ||
+      tag.length > 40 ||
+      tag.includes(",") ||
+      /[\u0000-\u001f\u007f]/.test(tag)
+    ) {
+      return false;
+    }
+    const normalized = tag.toLowerCase();
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+  }
+  return true;
 }
 
 function slugFromTitle(title: string): string {
@@ -50,14 +63,59 @@ function slugFromTitle(title: string): string {
     .replace(/-+$/g, "");
 }
 
+async function readStoredPost(pathname: string): Promise<string | undefined> {
+  let cursor: string | undefined;
+  do {
+    const page = await list({
+      prefix: pathname,
+      limit: 1000,
+      cursor,
+    });
+    if (page.blobs.some((blob) => blob.pathname === pathname)) {
+      const blob = await get(pathname, { access: "private" });
+      if (!blob || blob.statusCode !== 200) {
+        throw new Error("The stored post could not be read.");
+      }
+      return await new Response(blob.stream).text();
+    }
+    if (page.hasMore && !page.cursor) {
+      throw new Error("Blob pagination returned no cursor.");
+    }
+    cursor = page.cursor;
+  } while (cursor);
+  return undefined;
+}
+
+async function savePost(
+  pathname: string,
+  mdx: string
+): Promise<"saved" | "conflict"> {
+  const existing = await readStoredPost(pathname);
+  if (existing !== undefined) {
+    return existing === mdx ? "saved" : "conflict";
+  }
+
+  try {
+    await put(pathname, mdx, {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      contentType: "text/markdown",
+    });
+    return "saved";
+  } catch (error) {
+    const afterRace = await readStoredPost(pathname);
+    if (afterRace === mdx) return "saved";
+    if (afterRace !== undefined) return "conflict";
+    throw error;
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (
     !(await isValidAdminSession(readCookie(request, ADMIN_SESSION_COOKIE)))
   ) {
-    return json(
-      { error: "Sign in with the authorized GitHub account first." },
-      401
-    );
+    return json({ error: "Sign in as the site owner first." }, 401);
   }
   if (!sameOrigin(request)) {
     return json({ error: "Invalid request origin." }, 403);
@@ -109,7 +167,10 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "Publish date must be a valid YYYY-MM-DD date." }, 400);
   }
   if (!isValidTags(tags)) {
-    return json({ error: "Choose at least one valid, unique post tag." }, 400);
+    return json(
+      { error: "Choose 1 to 8 unique tags, each 40 characters or fewer." },
+      400
+    );
   }
 
   const titleSlug = slugFromTitle(title);
@@ -120,19 +181,14 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
   const slug = `${pubDate}-${titleSlug}`;
-  if (!isPublishingConfigured()) {
-    return json({ error: "Publishing is not configured on the server." }, 503);
-  }
-
-  const token = process.env.GITHUB_TOKEN;
-  const repository = process.env.GITHUB_REPOSITORY;
-  const branch = process.env.GITHUB_BRANCH || "main";
-  if (!token || !repository) {
+  const deployHook = process.env.VERCEL_DEPLOY_HOOK_URL;
+  if (!isPublishingConfigured() || !deployHook) {
     return json({ error: "Publishing is not configured on the server." }, 503);
   }
 
   const mdx = [
     "---",
+    `slug: ${JSON.stringify(slug)}`,
     `title: ${JSON.stringify(title)}`,
     `description: ${JSON.stringify(description)}`,
     `pubDate: ${JSON.stringify(pubDate)}`,
@@ -147,39 +203,61 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "Post content is too large to publish." }, 413);
   }
 
-  let response: Response;
+  const pathname = `blog-posts/${slug}.mdx`;
+  let saveResult: "saved" | "conflict";
   try {
-    response = await fetch(
-      `https://api.github.com/repos/${repository}/contents/src/content/blog/${slug}.mdx`,
-      {
-        method: "PUT",
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "User-Agent": "songee-blog-admin",
-        },
-        body: JSON.stringify({
-          message: `Publish post: ${title}`,
-          content: Buffer.from(mdx, "utf8").toString("base64"),
-          branch,
-        }),
-      }
-    );
-  } catch {
+    saveResult = await savePost(pathname, mdx);
+  } catch (error) {
+    console.error("Could not confirm the post in Vercel Blob.", error);
     return json(
-      { error: "GitHub could not be reached. No post was published; please retry." },
+      {
+        error:
+          "Could not confirm the post in storage. Retry with the same details to continue safely.",
+      },
       502
     );
   }
 
-  if (!response.ok) {
-    const error =
-      response.status === 422
-        ? `A post with slug "${slug}" already exists. Change the title to make it unique.`
-        : `GitHub could not publish this post (HTTP ${response.status}).`;
-    return json({ error }, response.status === 422 ? 409 : 502);
+  if (saveResult === "conflict") {
+    return json(
+      {
+        error: `A post with slug "${slug}" already exists. Change its title or date.`,
+      },
+      409
+    );
+  }
+
+  let deployResponse: Response;
+  try {
+    deployResponse = await fetch(deployHook, {
+      method: "POST",
+    });
+  } catch (error) {
+    console.error("Could not trigger the Vercel deployment.", error);
+    return json(
+      {
+        slug,
+        saved: true,
+        error:
+          "The post was saved, but Vercel could not start a build. Submit the same post again to retry.",
+      },
+      502
+    );
+  }
+
+  if (!deployResponse.ok) {
+    console.error(
+      `The Vercel deploy hook returned HTTP ${deployResponse.status}.`
+    );
+    return json(
+      {
+        slug,
+        saved: true,
+        error:
+          "The post was saved, but Vercel could not start a build. Submit the same post again to retry.",
+      },
+      502
+    );
   }
 
   return json({ slug, path: `/blog/${slug}` }, 201);

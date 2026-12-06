@@ -30,8 +30,6 @@ export const BLOG_TAGS = [
   "Hardware",
 ] as const;
 
-export type BlogTag = (typeof BLOG_TAGS)[number];
-
 export const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/blog", label: "Blog" },
