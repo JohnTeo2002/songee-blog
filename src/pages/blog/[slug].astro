@@ -1,7 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import ArticleLayout from "@/layouts/ArticleLayout.astro";
-import { estimateReadingTime } from "@/lib/reading-time";
+import { readingTimeFor } from "@/lib/reading-time";
 
 export async function getStaticPaths() {
   const posts = await getCollection("blog", ({ data }) => !data.draft);
@@ -25,7 +25,10 @@ export async function getStaticPaths() {
 
 const { post, prevPost, nextPost } = Astro.props;
 const { Content, headings } = await render(post);
-const readingTime = estimateReadingTime(post.body ?? "");
+const readingTime = readingTimeFor(
+  post.body ?? "",
+  post.data.readingTimeMinutes
+);
 const hasMermaid = (post.body ?? "").includes("```mermaid");
 ---
 
