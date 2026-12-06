@@ -1,43 +1,65 @@
 import {
-  ADMIN_OAUTH_STATE_COOKIE,
-  adminBaseUrl,
-  adminLogin,
+  ADMIN_SESSION_COOKIE,
+  ADMIN_SESSION_MAX_AGE,
+  createAdminSession,
   isAdminAuthConfigured,
+  isPublishingConfigured,
+  sameOrigin,
   serializeCookie,
+  verifyAdminPassword,
 } from "../../src/lib/admin-auth.js";
 
-export function GET(request: Request): Response {
-  const login = adminLogin();
-  const clientId = process.env.GITHUB_OAUTH_CLIENT_ID;
-  if (!isAdminAuthConfigured() || !login || !clientId) {
-    return Response.redirect(new URL("/admin?error=not-configured", request.url));
+function json(data: unknown, status = 200, headers?: HeadersInit): Response {
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store", ...headers },
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!sameOrigin(request)) {
+    return json({ error: "Invalid request origin." }, 403);
+  }
+  if (!request.headers.get("content-type")?.includes("application/json")) {
+    return json({ error: "Expected a JSON request." }, 415);
+  }
+  if (!isAdminAuthConfigured() || !isPublishingConfigured()) {
+    return json({ error: "Publishing is not configured on the server." }, 503);
   }
 
-  const state = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
-    "base64url"
-  );
-  const authorizeUrl = new URL("https://github.com/login/oauth/authorize");
-  authorizeUrl.searchParams.set("client_id", clientId);
-  authorizeUrl.searchParams.set(
-    "redirect_uri",
-    new URL("/api/auth/callback", adminBaseUrl()).toString()
-  );
-  authorizeUrl.searchParams.set("scope", "read:user");
-  authorizeUrl.searchParams.set("state", state);
-  authorizeUrl.searchParams.set("login", login);
-  authorizeUrl.searchParams.set("allow_signup", "false");
+  let input: unknown;
+  try {
+    const body = await request.text();
+    if (Buffer.byteLength(body, "utf8") > 4_096) {
+      return json({ error: "Login request is too large." }, 413);
+    }
+    input = JSON.parse(body);
+  } catch {
+    return json({ error: "Request body must be valid JSON." }, 400);
+  }
 
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: authorizeUrl.toString(),
-      "Cache-Control": "no-store",
+  if (!isRecord(input) || typeof input.password !== "string") {
+    return json({ error: "Enter the site owner password." }, 400);
+  }
+  if (!verifyAdminPassword(input.password)) {
+    return json({ error: "The password is incorrect." }, 401);
+  }
+
+  const session = await createAdminSession();
+  return json(
+    { ok: true },
+    200,
+    {
       "Set-Cookie": serializeCookie(
-        ADMIN_OAUTH_STATE_COOKIE,
-        state,
+        ADMIN_SESSION_COOKIE,
+        session,
         request,
-        600
+        ADMIN_SESSION_MAX_AGE
       ),
-    },
-  });
+    }
+  );
 }

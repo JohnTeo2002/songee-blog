@@ -22,17 +22,29 @@ export const prerender = true;
       class="mt-6 hidden border border-line p-4 text-sm text-ink-soft dark:border-line-dark dark:text-ink-soft-dark"
       role="alert"
     ></p>
-    <div id="sign-in" class="mt-8 hidden">
+    <form id="sign-in" class="mt-8 hidden space-y-4">
       <p class="text-ink-soft dark:text-ink-soft-dark">
-        Sign in with the GitHub account authorized to publish posts.
+        Sign in with the site owner password.
       </p>
-      <a
-        href="/api/auth/login"
-        class="mt-4 inline-block border border-ink bg-ink px-5 py-2.5 font-mono-label text-sm text-paper no-underline hover:bg-ink-soft dark:border-ink-dark dark:bg-ink-dark dark:text-paper-dark dark:hover:bg-ink-soft-dark"
+      <label class="block">
+        <span class="font-mono-label text-sm">Password</span>
+        <input
+          id="admin-password"
+          name="password"
+          type="password"
+          required
+          autocomplete="current-password"
+          class="mt-2 block w-full border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+        />
+      </label>
+      <button
+        id="sign-in-button"
+        type="submit"
+        class="border border-ink bg-ink px-5 py-2.5 font-mono-label text-sm text-paper hover:bg-ink-soft disabled:cursor-wait disabled:opacity-60 dark:border-ink-dark dark:bg-ink-dark dark:text-paper-dark dark:hover:bg-ink-soft-dark"
       >
-        Sign in with GitHub
-      </a>
-    </div>
+        Sign in
+      </button>
+    </form>
 
     <form id="post-form" class="mt-8 hidden space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4 dark:border-line-dark">
@@ -96,6 +108,19 @@ export const prerender = true;
               ))
             }
           </div>
+          <label class="mt-4 block">
+            <span class="font-mono-label text-sm">Add custom tags</span>
+            <input
+              name="customTags"
+              type="text"
+              maxlength="360"
+              class="mt-2 block w-full border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+              placeholder="Distributed Systems, Observability"
+            />
+            <span class="mt-1 block text-xs text-ink-soft dark:text-ink-soft-dark">
+              Separate tags with commas. Use up to 8 tags, 40 characters each.
+            </span>
+          </label>
         </fieldset>
       </div>
 
@@ -134,9 +159,13 @@ export const prerender = true;
       return element;
     }
 
-    const signIn = requiredElement<HTMLDivElement>("#sign-in");
+    const signIn = requiredElement<HTMLFormElement>("#sign-in");
     const form = requiredElement<HTMLFormElement>("#post-form");
     const authError = requiredElement<HTMLParagraphElement>("#auth-error");
+    const passwordInput =
+      requiredElement<HTMLInputElement>("#admin-password");
+    const signInButton =
+      requiredElement<HTMLButtonElement>("#sign-in-button");
     const signedInAs =
       requiredElement<HTMLParagraphElement>("#signed-in-as");
     const status =
@@ -149,11 +178,7 @@ export const prerender = true;
 
     const authErrors: Record<string, string> = {
       "not-configured":
-        "Publishing is not configured yet. Add the required Vercel environment variables first.",
-      "sign-in-denied": "GitHub sign-in was cancelled.",
-      "sign-in-failed": "GitHub sign-in failed. Please try again.",
-      "not-authorized":
-        "That GitHub account is not authorized to publish posts.",
+        "Publishing is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.",
     };
     const errorKey = new URLSearchParams(window.location.search).get("error");
     if (errorKey && authErrors[errorKey]) {
@@ -170,20 +195,17 @@ export const prerender = true;
       const result = (await response.json()) as {
         configured: boolean;
         authenticated: boolean;
-        login?: string;
       };
 
       if (!result.configured) {
         authError.textContent =
-          "Publishing is not configured yet. Add the required Vercel environment variables first.";
+          "Publishing is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.";
         authError.classList.remove("hidden");
         return;
       }
 
       if (result.authenticated) {
-        signedInAs.textContent = result.login
-          ? `Signed in as ${result.login}`
-          : "Signed in";
+        signedInAs.textContent = "Signed in as site owner";
         form.classList.remove("hidden");
       } else {
         signIn.classList.remove("hidden");
@@ -194,6 +216,36 @@ export const prerender = true;
       authError.textContent =
         "Could not check your sign-in status. Please reload and try again.";
       authError.classList.remove("hidden");
+    });
+
+    signIn.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      signInButton.disabled = true;
+      signInButton.textContent = "Signing in...";
+      authError.classList.add("hidden");
+
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: passwordInput.value }),
+        });
+        const result = (await response.json()) as { error?: string };
+        if (!response.ok) {
+          authError.textContent = result.error || "Could not sign in.";
+          authError.classList.remove("hidden");
+          return;
+        }
+        window.location.reload();
+      } catch {
+        authError.textContent =
+          "Could not sign in due to a connection error. Please try again.";
+        authError.classList.remove("hidden");
+      } finally {
+        passwordInput.value = "";
+        signInButton.disabled = false;
+        signInButton.textContent = "Sign in";
+      }
     });
 
     document.querySelector<HTMLButtonElement>("#sign-out")?.addEventListener(
@@ -219,7 +271,16 @@ export const prerender = true;
       status.textContent = "";
 
       const data = new FormData(form);
-      const tags = data.getAll("tags").map(String);
+      const tags = [
+        ...data.getAll("tags").map(String),
+        ...String(data.get("customTags") || "")
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+      ];
+      const uniqueTags = [
+        ...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values(),
+      ];
       try {
         const response = await fetch("/api/posts", {
           method: "POST",
@@ -228,7 +289,7 @@ export const prerender = true;
             title: data.get("title"),
             description: data.get("description"),
             pubDate: data.get("pubDate"),
-            tags,
+            tags: uniqueTags,
             body: data.get("body"),
           }),
         });
@@ -243,7 +304,7 @@ export const prerender = true;
         }
 
         status.textContent =
-          "Committed to GitHub. Vercel will publish it after the deployment finishes. ";
+          "Saved to Vercel Blob. The blog will update after Vercel finishes rebuilding. ";
         const link = document.createElement("a");
         link.href = result.path;
         link.textContent = "View post";

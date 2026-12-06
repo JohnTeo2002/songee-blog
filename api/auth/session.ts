@@ -1,6 +1,5 @@
 import {
   ADMIN_SESSION_COOKIE,
-  adminLogin,
   isAdminAuthConfigured,
   isPublishingConfigured,
   isValidAdminSession,
@@ -16,7 +15,6 @@ export async function GET(request: Request): Promise<Response> {
     {
       configured,
       authenticated,
-      ...(authenticated && { login: adminLogin() }),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

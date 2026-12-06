@@ -7,6 +7,14 @@ import { BLOG_TAGS } from "@/consts";
 const posts = (await getCollection("blog", ({ data }) => !data.draft)).sort(
   (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime()
 );
+const curatedTags = new Set<string>(BLOG_TAGS);
+const postTags = new Set(posts.flatMap((post) => post.data.tags));
+const tags = [
+  ...BLOG_TAGS.filter((tag) => postTags.has(tag)),
+  ...[...postTags]
+    .filter((tag) => !curatedTags.has(tag))
+    .sort((a, b) => a.localeCompare(b)),
+];
 ---
 
 <BaseLayout title="Blog" description="All engineering posts.">
@@ -39,7 +47,7 @@ const posts = (await getCollection("blog", ({ data }) => !data.draft)).sort(
           All
         </button>
         {
-          BLOG_TAGS.map((tag) => (
+          tags.map((tag) => (
             <button
               type="button"
               data-tag={tag}
