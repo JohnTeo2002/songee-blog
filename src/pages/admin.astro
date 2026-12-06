@@ -366,6 +366,10 @@ export const prerender = true;
       };
     }
 
+    function sameEditablePost(left: EditablePost, right: EditablePost): boolean {
+      return JSON.stringify(left) === JSON.stringify(right);
+    }
+
     const signIn = requiredElement<HTMLFormElement>("#sign-in");
     const dashboard = requiredElement<HTMLDivElement>("#admin-dashboard");
     const form = requiredElement<HTMLFormElement>("#post-form");
@@ -416,7 +420,11 @@ export const prerender = true;
       form.querySelectorAll<HTMLInputElement>('input[name="tags"]')
     );
 
-    let editingPost: { slug: string; etag: string } | null = null;
+    let editingPost: {
+      slug: string;
+      etag: string;
+      original: EditablePost;
+    } | null = null;
     let pendingDelete: { slug: string; etag: string } | null = null;
     let readingTimeManuallySet = false;
 
@@ -562,7 +570,7 @@ export const prerender = true;
         }
 
         form.reset();
-        editingPost = { slug: post.slug, etag };
+        editingPost = { slug: post.slug, etag, original: post };
         dateInput.value = post.pubDate;
         updatedDateInput.value = post.updatedDate ?? "";
         canonicalUrlInput.value = post.canonicalUrl ?? "";
@@ -618,12 +626,6 @@ export const prerender = true;
         signIn.classList.remove("hidden");
       }
     }
-
-    initialize().catch(() => {
-      authError.textContent =
-        "Could not check your sign-in status. Please reload and try again.";
-      authError.classList.remove("hidden");
-    });
 
     signIn.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -769,18 +771,65 @@ export const prerender = true;
         body: String(data.get("body") ?? ""),
       };
       const editing = editingPost;
-      const method = editing ? "PUT" : "POST";
-      try {
-        const response = await fetch("/api/posts", {
-          method,
+      const savedPost: EditablePost | undefined = editing
+        ? {
+            slug: editing.slug,
+            title: payload.title,
+            description: payload.description,
+            pubDate: payload.pubDate,
+            ...(payload.updatedDate ? { updatedDate: payload.updatedDate } : {}),
+            tags: payload.tags,
+            draft: payload.draft,
+            ...(payload.canonicalUrl
+              ? { canonicalUrl: payload.canonicalUrl }
+              : {}),
+            ...(payload.heroAlt ? { heroAlt: payload.heroAlt } : {}),
+            readingTimeMinutes: payload.readingTimeMinutes,
+            body: payload.body,
+          }
+        : undefined;
+      const saveRequest = (etag?: string) =>
+        fetch("/api/posts", {
+          method: editing ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
-            editing
-              ? { ...payload, slug: editing.slug, etag: editing.etag }
-              : payload
+            editing ? { ...payload, slug: editing.slug, etag } : payload
           ),
         });
-        const result = await readResult(response);
+      try {
+        let response = await saveRequest(editing?.etag);
+        let result = await readResult(response);
+
+        if (editing && response.status === 409) {
+          const latestResponse = await fetch(
+            `/api/posts?slug=${encodeURIComponent(editing.slug)}`
+          );
+          const latestResult = await readResult(latestResponse);
+          const latestPost = isRecord(latestResult)
+            ? parseEditablePost(latestResult.post)
+            : undefined;
+          const latestEtag =
+            isRecord(latestResult) && typeof latestResult.etag === "string"
+              ? latestResult.etag
+              : undefined;
+
+          if (!latestResponse.ok || !latestPost || !latestEtag) {
+            setStatus(
+              "Could not verify the latest post version. Your edits are still here; reload the post before trying again."
+            );
+            return;
+          }
+          if (!sameEditablePost(latestPost, editing.original)) {
+            setStatus(
+              "This post changed elsewhere. Your unsaved edits are still here; review the latest post before saving again."
+            );
+            return;
+          }
+
+          editingPost = { ...editing, etag: latestEtag };
+          response = await saveRequest(latestEtag);
+          result = await readResult(response);
+        }
 
         if (
           !response.ok &&
@@ -799,8 +848,12 @@ export const prerender = true;
           result.updated === true &&
           editing
         ) {
-          if (typeof result.etag === "string") {
-            editingPost = { ...editing, etag: result.etag };
+          if (typeof result.etag === "string" && savedPost) {
+            editingPost = {
+              ...editing,
+              etag: result.etag,
+              original: savedPost,
+            };
           }
           setStatus(
             "Changes saved to Vercel Blob, but Vercel could not start a build. Save again to retry the rebuild."
@@ -813,8 +866,12 @@ export const prerender = true;
         }
 
         if (editing) {
-          if (typeof result.etag === "string") {
-            editingPost = { ...editing, etag: result.etag };
+          if (typeof result.etag === "string" && savedPost) {
+            editingPost = {
+              ...editing,
+              etag: result.etag,
+              original: savedPost,
+            };
           }
           setStatus(
             "Changes saved to Vercel Blob. Vercel accepted the rebuild request; production updates after the deployment is assigned to the production domain."
