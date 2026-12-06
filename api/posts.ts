@@ -422,12 +422,8 @@ export async function PUT(request: Request): Promise<Response> {
   }
 
   const slug = body.value.slug;
-  const expectedEtag = body.value.etag;
   if (typeof slug !== "string" || !isPublishedPostSlug(slug)) {
     return json({ error: "Post slug is invalid." }, 400);
-  }
-  if (typeof expectedEtag !== "string" || !expectedEtag) {
-    return json({ error: "Post version is required to save changes." }, 400);
   }
 
   const validation = validatePostFields(body.value);
@@ -449,18 +445,12 @@ export async function PUT(request: Request): Promise<Response> {
     if (existing.mdx === mdx) {
       updatedEtag = existing.etag;
     } else {
-      if (existing.etag !== expectedEtag) {
-        return json(
-          { error: "This post changed elsewhere. Reload it before saving." },
-          409
-        );
-      }
       const updated = await put(pathname, mdx, {
         access: "private",
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: "text/markdown",
-        ifMatch: expectedEtag,
+        ifMatch: existing.etag,
       });
       updatedEtag = updated.etag;
     }
