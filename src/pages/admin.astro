@@ -5,16 +5,16 @@ import { BLOG_TAGS } from "@/consts";
 export const prerender = true;
 ---
 
-<BaseLayout title="Write a post">
+<BaseLayout title="Post dashboard">
   <section class="mx-auto max-w-3xl px-6 py-12 sm:py-16">
     <p class="font-mono-label text-sm text-signal dark:text-signal-dark">
       Author dashboard
     </p>
     <h1 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-      Write a post
+      Post dashboard
     </h1>
     <p class="mt-3 text-ink-soft dark:text-ink-soft-dark">
-      Write in MDX, then publish directly to the blog.
+      Create, edit, and remove posts published through this dashboard.
     </p>
 
     <p
@@ -46,7 +46,7 @@ export const prerender = true;
       </button>
     </form>
 
-    <form id="post-form" class="mt-8 hidden space-y-6">
+    <div id="admin-dashboard" class="mt-8 hidden space-y-10">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4 dark:border-line-dark">
         <p id="signed-in-as" class="font-mono-label text-xs text-ink-soft dark:text-ink-soft-dark"></p>
         <button
@@ -57,6 +57,41 @@ export const prerender = true;
           Sign out
         </button>
       </div>
+
+      <section aria-labelledby="managed-posts-heading">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="managed-posts-heading" class="text-xl font-semibold">
+            Manage posts
+          </h2>
+          <button
+            id="new-post"
+            type="button"
+            class="border border-ink px-4 py-2 font-mono-label text-sm hover:bg-paper-dim dark:border-ink-dark dark:hover:bg-paper-dim-dark"
+          >
+            Write a new post
+          </button>
+        </div>
+        <p class="mt-2 text-sm text-ink-soft dark:text-ink-soft-dark">
+          Only posts created here are listed. Edits keep the existing URL; changes appear after Vercel assigns the rebuilt site to production.
+        </p>
+        <p
+          id="post-list-status"
+          class="mt-4 text-sm text-ink-soft dark:text-ink-soft-dark"
+          aria-live="polite"
+        ></p>
+        <ul id="post-list" class="mt-2 divide-y divide-line dark:divide-line-dark"></ul>
+      </section>
+
+      <form id="post-form" class="space-y-6">
+        <div class="border-b border-line pb-4 dark:border-line-dark">
+          <h2 id="post-editor-heading" class="text-xl font-semibold">
+            Write a new post
+          </h2>
+          <p
+            id="post-slug"
+            class="mt-2 hidden break-all font-mono-label text-xs text-ink-soft dark:text-ink-soft-dark"
+          ></p>
+        </div>
 
       <label class="block">
         <span class="font-mono-label text-sm">Title</span>
@@ -124,6 +159,61 @@ export const prerender = true;
         </fieldset>
       </div>
 
+      <div class="grid gap-6 sm:grid-cols-2">
+        <label class="block">
+          <span class="font-mono-label text-sm">Updated date (optional)</span>
+          <input
+            name="updatedDate"
+            type="date"
+            class="mt-2 block w-full border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+          />
+        </label>
+        <label class="block">
+          <span class="font-mono-label text-sm">Canonical URL (optional)</span>
+          <input
+            name="canonicalUrl"
+            type="url"
+            maxlength="2048"
+            class="mt-2 block w-full border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+            placeholder="https://example.com/original-post"
+          />
+        </label>
+      </div>
+
+      <label class="block">
+        <span class="font-mono-label text-sm">Hero image description (optional)</span>
+        <input
+          name="heroAlt"
+          maxlength="320"
+          class="mt-2 block w-full border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+          placeholder="Describe the post's hero image"
+        />
+      </label>
+
+      <label class="block">
+        <span class="font-mono-label text-sm">Reading time (minutes)</span>
+        <input
+          name="readingTimeMinutes"
+          type="number"
+          min="1"
+          step="1"
+          required
+          class="mt-2 block w-40 border border-line bg-paper px-3 py-2 text-ink outline-none focus:border-signal dark:border-line-dark dark:bg-paper-dark dark:text-ink-dark dark:focus:border-signal-dark"
+        />
+        <span class="mt-1 block text-xs text-ink-soft dark:text-ink-soft-dark">
+          New posts start with a 220-words-per-minute estimate. Change it to any whole number; you can edit it later.
+        </span>
+      </label>
+
+      <label class="flex items-center gap-2 text-sm text-ink-soft dark:text-ink-soft-dark">
+        <input
+          name="draft"
+          type="checkbox"
+          class="accent-signal"
+        />
+        Save as a draft (keep it off the public site)
+      </label>
+
       <label class="block">
         <span class="font-mono-label text-sm">Post body</span>
         <span class="mt-1 block text-sm text-ink-soft dark:text-ink-soft-dark">
@@ -147,19 +237,137 @@ export const prerender = true;
         >
           Publish post
         </button>
-        <p id="publish-status" class="text-sm text-ink-soft dark:text-ink-soft-dark" aria-live="polite"></p>
+        <button
+          id="cancel-edit"
+          type="button"
+          class="hidden font-mono-label text-sm text-signal hover:underline dark:text-signal-dark"
+        >
+          Cancel editing
+        </button>
       </div>
-    </form>
+      <div
+        id="publish-status"
+        class="text-sm text-ink-soft dark:text-ink-soft-dark"
+        role="status"
+        aria-live="polite"
+      ></div>
+      <button
+        id="retry-delete"
+        type="button"
+        class="hidden font-mono-label text-sm text-signal underline dark:text-signal-dark"
+      >
+        Retry site rebuild
+      </button>
+      </form>
+    </div>
   </section>
 
   <script>
+    import { estimateReadingTimeMinutes } from "@/lib/reading-time";
+
     function requiredElement<T extends Element>(selector: string): T {
       const element = document.querySelector<T>(selector);
       if (!element) throw new Error(`Missing post editor element: ${selector}`);
       return element;
     }
 
+    function isRecord(value: unknown): value is Record<string, unknown> {
+      return typeof value === "object" && value !== null && !Array.isArray(value);
+    }
+
+    async function readResult(response: Response): Promise<unknown> {
+      try {
+        return (await response.json()) as unknown;
+      } catch {
+        return undefined;
+      }
+    }
+
+    function errorMessage(result: unknown, fallback: string): string {
+      return isRecord(result) && typeof result.error === "string"
+        ? result.error
+        : fallback;
+    }
+
+    interface PostListItem {
+      slug: string;
+      uploadedAt: string;
+      etag: string;
+    }
+
+    interface EditablePost {
+      slug: string;
+      title: string;
+      description: string;
+      pubDate: string;
+      updatedDate?: string;
+      tags: string[];
+      draft: boolean;
+      canonicalUrl?: string;
+      heroAlt?: string;
+      readingTimeMinutes: number;
+      body: string;
+    }
+
+    function parsePostListItem(value: unknown): PostListItem | undefined {
+      if (
+        !isRecord(value) ||
+        typeof value.slug !== "string" ||
+        typeof value.uploadedAt !== "string" ||
+        typeof value.etag !== "string"
+      ) {
+        return undefined;
+      }
+      return {
+        slug: value.slug,
+        uploadedAt: value.uploadedAt,
+        etag: value.etag,
+      };
+    }
+
+    function parseEditablePost(value: unknown): EditablePost | undefined {
+      if (
+        !isRecord(value) ||
+        typeof value.slug !== "string" ||
+        typeof value.title !== "string" ||
+        typeof value.description !== "string" ||
+        typeof value.pubDate !== "string" ||
+        !Array.isArray(value.tags) ||
+        !value.tags.every((tag) => typeof tag === "string") ||
+        typeof value.draft !== "boolean" ||
+        typeof value.readingTimeMinutes !== "number" ||
+        !Number.isSafeInteger(value.readingTimeMinutes) ||
+        value.readingTimeMinutes < 1 ||
+        typeof value.body !== "string" ||
+        (value.updatedDate !== undefined &&
+          typeof value.updatedDate !== "string") ||
+        (value.canonicalUrl !== undefined &&
+          typeof value.canonicalUrl !== "string") ||
+        (value.heroAlt !== undefined && typeof value.heroAlt !== "string")
+      ) {
+        return undefined;
+      }
+      return {
+        slug: value.slug,
+        title: value.title,
+        description: value.description,
+        pubDate: value.pubDate,
+        ...(value.updatedDate === undefined
+          ? {}
+          : { updatedDate: value.updatedDate }),
+        tags: value.tags,
+        draft: value.draft,
+        ...(value.canonicalUrl === undefined
+          ? {}
+          : { canonicalUrl: value.canonicalUrl }),
+        ...(value.heroAlt === undefined ? {} : { heroAlt: value.heroAlt }),
+        readingTimeMinutes: value.readingTimeMinutes,
+        body: value.body,
+      };
+    }
+
     const signIn = requiredElement<HTMLFormElement>("#sign-in");
+    const dashboard = requiredElement<HTMLDivElement>("#admin-dashboard");
     const form = requiredElement<HTMLFormElement>("#post-form");
     const authError = requiredElement<HTMLParagraphElement>("#auth-error");
     const passwordInput =
@@ -168,17 +376,53 @@ export const prerender = true;
       requiredElement<HTMLButtonElement>("#sign-in-button");
     const signedInAs =
       requiredElement<HTMLParagraphElement>("#signed-in-as");
-    const status =
-      requiredElement<HTMLParagraphElement>("#publish-status");
+    const status = requiredElement<HTMLDivElement>("#publish-status");
+    const postListStatus =
+      requiredElement<HTMLParagraphElement>("#post-list-status");
+    const postList = requiredElement<HTMLUListElement>("#post-list");
+    const editorHeading =
+      requiredElement<HTMLHeadingElement>("#post-editor-heading");
+    const slugLabel = requiredElement<HTMLParagraphElement>("#post-slug");
     const publishButton =
       requiredElement<HTMLButtonElement>("#publish-button");
-    const dateInput = requiredElement<HTMLInputElement>(
-      'input[name="pubDate"]'
+    const cancelEditButton =
+      requiredElement<HTMLButtonElement>("#cancel-edit");
+    const retryDeleteButton =
+      requiredElement<HTMLButtonElement>("#retry-delete");
+    const dateInput =
+      requiredElement<HTMLInputElement>('input[name="pubDate"]');
+    const updatedDateInput =
+      requiredElement<HTMLInputElement>('input[name="updatedDate"]');
+    const canonicalUrlInput =
+      requiredElement<HTMLInputElement>('input[name="canonicalUrl"]');
+    const heroAltInput =
+      requiredElement<HTMLInputElement>('input[name="heroAlt"]');
+    const titleInput =
+      requiredElement<HTMLInputElement>('input[name="title"]');
+    const descriptionInput =
+      requiredElement<HTMLTextAreaElement>('textarea[name="description"]');
+    const readingTimeInput =
+      requiredElement<HTMLInputElement>('input[name="readingTimeMinutes"]');
+    const bodyInput = requiredElement<HTMLTextAreaElement>(
+      'textarea[name="body"]'
     );
+    const draftInput =
+      requiredElement<HTMLInputElement>('input[name="draft"]');
+    const customTagsInput =
+      requiredElement<HTMLInputElement>('input[name="customTags"]');
+    const newPostButton =
+      requiredElement<HTMLButtonElement>("#new-post");
+    const tagCheckboxes = Array.from(
+      form.querySelectorAll<HTMLInputElement>('input[name="tags"]')
+    );
+
+    let editingPost: { slug: string; etag: string } | null = null;
+    let pendingDelete: { slug: string; etag: string } | null = null;
+    let readingTimeManuallySet = false;
 
     const authErrors: Record<string, string> = {
       "not-configured":
-        "Publishing is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.",
+        "Post management is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.",
     };
     const errorKey = new URLSearchParams(window.location.search).get("error");
     if (errorKey && authErrors[errorKey]) {
@@ -186,27 +430,190 @@ export const prerender = true;
       authError.classList.remove("hidden");
     }
 
-    const today = new Date();
-    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-    dateInput.value = today.toISOString().slice(0, 10);
+    function todayDate(): string {
+      const date = new Date();
+      date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+      return date.toISOString().slice(0, 10);
+    }
+
+    function setStatus(message: string): void {
+      status.replaceChildren(document.createTextNode(message));
+      retryDeleteButton.classList.add("hidden");
+    }
+
+    function updateActionLabel(): void {
+      publishButton.textContent = editingPost
+        ? "Save changes"
+        : draftInput.checked
+          ? "Save draft"
+          : "Publish post";
+    }
+
+    function startNewPost(): void {
+      form.reset();
+      editingPost = null;
+      dateInput.value = todayDate();
+      readingTimeInput.value = "1";
+      readingTimeManuallySet = false;
+      slugLabel.textContent = "";
+      slugLabel.classList.add("hidden");
+      editorHeading.textContent = "Write a new post";
+      cancelEditButton.classList.add("hidden");
+      setStatus("");
+      updateActionLabel();
+    }
+
+    function readableSlug(slug: string): string {
+      const date = slug.slice(0, 10);
+      const title = slug.slice(11).replace(/-/g, " ");
+      return `${date} — ${title}`;
+    }
+
+    async function loadPosts(): Promise<void> {
+      postListStatus.textContent = "Loading posts...";
+      postList.replaceChildren();
+
+      try {
+        const response = await fetch("/api/posts");
+        const result = await readResult(response);
+        if (
+          !response.ok ||
+          !isRecord(result) ||
+          !Array.isArray(result.posts)
+        ) {
+          postListStatus.textContent = errorMessage(
+            result,
+            "Could not load posts."
+          );
+          return;
+        }
+
+        const parsedPosts = result.posts.map(parsePostListItem);
+        const posts = parsedPosts.filter(
+          (post): post is PostListItem => post !== undefined
+        );
+        if (posts.length !== parsedPosts.length) {
+          postListStatus.textContent =
+            "The post list returned invalid data. Reload the page and try again.";
+          return;
+        }
+        if (posts.length === 0) {
+          postListStatus.textContent =
+            "No posts have been saved from this dashboard yet.";
+          return;
+        }
+
+        postListStatus.textContent = "";
+        for (const post of posts) {
+          const item = document.createElement("li");
+          item.className =
+            "flex flex-wrap items-center justify-between gap-3 py-4";
+          const label = document.createElement("span");
+          label.className = "text-sm font-medium";
+          label.textContent = readableSlug(post.slug);
+          const actions = document.createElement("div");
+          actions.className = "flex items-center gap-4";
+
+          const editButton = document.createElement("button");
+          editButton.type = "button";
+          editButton.className =
+            "font-mono-label text-xs text-signal hover:underline dark:text-signal-dark";
+          editButton.textContent = "Edit";
+          editButton.addEventListener("click", () => {
+            void editPost(post.slug);
+          });
+
+          const deleteButton = document.createElement("button");
+          deleteButton.type = "button";
+          deleteButton.className =
+            "font-mono-label text-xs text-red-700 hover:underline dark:text-red-400";
+          deleteButton.textContent = "Delete";
+          deleteButton.addEventListener("click", () => {
+            void deletePost(post, true);
+          });
+
+          actions.append(editButton, deleteButton);
+          item.append(label, actions);
+          postList.append(item);
+        }
+      } catch {
+        postListStatus.textContent =
+          "Could not load posts due to a connection error. Please try again.";
+      }
+    }
+
+    async function editPost(slug: string): Promise<void> {
+      setStatus("Loading post...");
+      try {
+        const response = await fetch(
+          `/api/posts?slug=${encodeURIComponent(slug)}`
+        );
+        const result = await readResult(response);
+        const post = isRecord(result)
+          ? parseEditablePost(result.post)
+          : undefined;
+        const etag =
+          isRecord(result) && typeof result.etag === "string"
+            ? result.etag
+            : undefined;
+        if (!response.ok || !post || !etag) {
+          setStatus(errorMessage(result, "Could not load this post."));
+          return;
+        }
+
+        form.reset();
+        editingPost = { slug: post.slug, etag };
+        dateInput.value = post.pubDate;
+        updatedDateInput.value = post.updatedDate ?? "";
+        canonicalUrlInput.value = post.canonicalUrl ?? "";
+        heroAltInput.value = post.heroAlt ?? "";
+        readingTimeInput.value = String(post.readingTimeMinutes);
+        readingTimeManuallySet = true;
+        draftInput.checked = post.draft;
+        bodyInput.value = post.body;
+        titleInput.value = post.title;
+        descriptionInput.value = post.description;
+
+        const builtInTags = new Set(
+          tagCheckboxes.map((checkbox) => checkbox.value.toLowerCase())
+        );
+        for (const checkbox of tagCheckboxes) {
+          checkbox.checked = post.tags.some(
+            (tag) => tag.toLowerCase() === checkbox.value.toLowerCase()
+          );
+        }
+        customTagsInput.value = post.tags
+          .filter((tag) => !builtInTags.has(tag.toLowerCase()))
+          .join(", ");
+
+        editorHeading.textContent = "Edit post";
+        slugLabel.textContent = `Post URL stays: /blog/${post.slug}`;
+        slugLabel.classList.remove("hidden");
+        cancelEditButton.classList.remove("hidden");
+        updateActionLabel();
+        setStatus("");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch {
+        setStatus("Could not load this post due to a connection error.");
+      }
+    }
 
     async function initialize() {
       const response = await fetch("/api/auth/session");
-      const result = (await response.json()) as {
-        configured: boolean;
-        authenticated: boolean;
-      };
+      const result = await readResult(response);
 
-      if (!result.configured) {
+      if (!response.ok || !isRecord(result) || result.configured !== true) {
         authError.textContent =
-          "Publishing is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.";
+          "Post management is not configured. Connect Vercel Blob and add the deploy hook, owner password, and session secret.";
         authError.classList.remove("hidden");
         return;
       }
 
-      if (result.authenticated) {
+      if (result.authenticated === true) {
         signedInAs.textContent = "Signed in as site owner";
-        form.classList.remove("hidden");
+        dashboard.classList.remove("hidden");
+        startNewPost();
+        await loadPosts();
       } else {
         signIn.classList.remove("hidden");
       }
@@ -230,9 +637,9 @@ export const prerender = true;
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password: passwordInput.value }),
         });
-        const result = (await response.json()) as { error?: string };
+        const result = await readResult(response);
         if (!response.ok) {
-          authError.textContent = result.error || "Could not sign in.";
+          authError.textContent = errorMessage(result, "Could not sign in.");
           authError.classList.remove("hidden");
           return;
         }
@@ -248,27 +655,95 @@ export const prerender = true;
       }
     });
 
-    document.querySelector<HTMLButtonElement>("#sign-out")?.addEventListener(
+    requiredElement<HTMLButtonElement>("#sign-out").addEventListener(
       "click",
       async () => {
         try {
           const response = await fetch("/api/auth/logout", { method: "POST" });
           if (!response.ok) {
-            status.textContent = "Could not sign out. Please try again.";
+            setStatus("Could not sign out. Please try again.");
             return;
           }
           window.location.reload();
         } catch {
-          status.textContent = "Could not sign out. Please try again.";
+          setStatus("Could not sign out. Please try again.");
         }
       }
     );
 
+    newPostButton.addEventListener("click", () => {
+      startNewPost();
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    cancelEditButton.addEventListener("click", startNewPost);
+    draftInput.addEventListener("change", updateActionLabel);
+    readingTimeInput.addEventListener("input", () => {
+      readingTimeManuallySet = true;
+    });
+    bodyInput.addEventListener("input", () => {
+      if (!readingTimeManuallySet) {
+        readingTimeInput.value = String(
+          estimateReadingTimeMinutes(bodyInput.value)
+        );
+      }
+    });
+
+    async function deletePost(
+      post: Pick<PostListItem, "slug" | "etag">,
+      confirmDelete: boolean
+    ): Promise<void> {
+      if (
+        confirmDelete &&
+        !window.confirm(
+          `Delete "${readableSlug(post.slug)}"? This removes it from storage and starts a site rebuild.`
+        )
+      ) {
+        return;
+      }
+
+      setStatus("Deleting post...");
+      try {
+        const response = await fetch("/api/posts", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: post.slug, etag: post.etag }),
+        });
+        const result = await readResult(response);
+        if (isRecord(result) && result.deleted === true) {
+          if (editingPost?.slug === post.slug) startNewPost();
+          await loadPosts();
+          if (response.ok) {
+            setStatus(
+              "Post deleted from Vercel Blob. The public route disappears after Vercel rebuilds and assigns the deployment to production."
+            );
+            pendingDelete = null;
+          } else {
+            setStatus(
+              "The post was deleted from storage, but Vercel could not start a build. Retry to request another rebuild."
+            );
+            pendingDelete = post;
+            retryDeleteButton.classList.remove("hidden");
+          }
+          return;
+        }
+        setStatus(errorMessage(result, "Could not delete this post."));
+      } catch {
+        setStatus("Could not delete this post due to a connection error.");
+        if (pendingDelete?.slug === post.slug) {
+          retryDeleteButton.classList.remove("hidden");
+        }
+      }
+    }
+
+    retryDeleteButton.addEventListener("click", () => {
+      if (pendingDelete) void deletePost(pendingDelete, false);
+    });
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       publishButton.disabled = true;
-      publishButton.textContent = "Publishing...";
-      status.textContent = "";
+      publishButton.textContent = editingPost ? "Saving..." : "Publishing...";
+      setStatus("");
 
       const data = new FormData(form);
       const tags = [
@@ -281,45 +756,104 @@ export const prerender = true;
       const uniqueTags = [
         ...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values(),
       ];
+      const payload = {
+        title: String(data.get("title") ?? ""),
+        description: String(data.get("description") ?? ""),
+        pubDate: String(data.get("pubDate") ?? ""),
+        updatedDate: String(data.get("updatedDate") ?? ""),
+        tags: uniqueTags,
+        draft: draftInput.checked,
+        canonicalUrl: String(data.get("canonicalUrl") ?? ""),
+        heroAlt: String(data.get("heroAlt") ?? ""),
+        readingTimeMinutes: Number(data.get("readingTimeMinutes")),
+        body: String(data.get("body") ?? ""),
+      };
+      const editing = editingPost;
+      const method = editing ? "PUT" : "POST";
       try {
         const response = await fetch("/api/posts", {
-          method: "POST",
+          method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: data.get("title"),
-            description: data.get("description"),
-            pubDate: data.get("pubDate"),
-            tags: uniqueTags,
-            body: data.get("body"),
-          }),
+          body: JSON.stringify(
+            editing
+              ? { ...payload, slug: editing.slug, etag: editing.etag }
+              : payload
+          ),
         });
-        const result = (await response.json()) as {
-          error?: string;
-          path?: string;
-        };
+        const result = await readResult(response);
 
-        if (!response.ok || !result.path) {
-          status.textContent = result.error || "Post could not be published.";
+        if (
+          !response.ok &&
+          isRecord(result) &&
+          result.saved === true &&
+          !editing
+        ) {
+          setStatus(
+            "Saved to Vercel Blob, but Vercel could not start a build. Submit again to retry the rebuild."
+          );
+          return;
+        }
+        if (
+          !response.ok &&
+          isRecord(result) &&
+          result.updated === true &&
+          editing
+        ) {
+          if (typeof result.etag === "string") {
+            editingPost = { ...editing, etag: result.etag };
+          }
+          setStatus(
+            "Changes saved to Vercel Blob, but Vercel could not start a build. Save again to retry the rebuild."
+          );
+          return;
+        }
+        if (!response.ok || !isRecord(result)) {
+          setStatus(errorMessage(result, "Post could not be saved."));
           return;
         }
 
-        status.textContent =
-          "Saved to Vercel Blob. The blog will update after Vercel finishes rebuilding. ";
-        const link = document.createElement("a");
-        link.href = result.path;
-        link.textContent = "View post";
-        link.className =
-          "text-signal underline dark:text-signal-dark";
-        status.append(link);
-        form.reset();
-        dateInput.value = today.toISOString().slice(0, 10);
+        if (editing) {
+          if (typeof result.etag === "string") {
+            editingPost = { ...editing, etag: result.etag };
+          }
+          setStatus(
+            "Changes saved to Vercel Blob. Vercel accepted the rebuild request; production updates after the deployment is assigned to the production domain."
+          );
+          await loadPosts();
+          return;
+        }
+
+        const path = result.path;
+        if (typeof path !== "string" || !path.startsWith("/blog/")) {
+          setStatus("The post was saved, but the response did not include its URL.");
+          return;
+        }
+        const savedAsDraft = draftInput.checked;
+        startNewPost();
+        setStatus(
+          savedAsDraft
+            ? "Draft saved to Vercel Blob. It will stay off the public site."
+            : "Saved to Vercel Blob. Vercel accepted the rebuild request. This URL works after the deployment is assigned to the production domain: "
+        );
+        if (!savedAsDraft) {
+          const postUrl = document.createElement("code");
+          postUrl.textContent = path;
+          postUrl.className = "ml-1";
+          status.append(postUrl);
+        }
+        await loadPosts();
       } catch {
-        status.textContent =
-          "Publishing failed due to a connection error. Please try again.";
+        setStatus("Saving failed due to a connection error. Please try again.");
       } finally {
         publishButton.disabled = false;
-        publishButton.textContent = "Publish post";
+        updateActionLabel();
       }
+    });
+
+    initialize().catch(() => {
+      authError.textContent =
+        "Could not check your sign-in status. Please reload and try again.";
+      authError.classList.remove("hidden");
     });
   </script>
 </BaseLayout>

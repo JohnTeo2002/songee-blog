@@ -1,7 +1,7 @@
 ---
 import Tag from "@/components/Tag.astro";
 import { formatDate, toISODate } from "@/lib/format-date";
-import { estimateReadingTime } from "@/lib/reading-time";
+import { readingTimeFor } from "@/lib/reading-time";
 
 interface Props {
   slug: string;
@@ -10,10 +10,19 @@ interface Props {
   pubDate: Date;
   tags: string[];
   body: string;
+  readingTimeMinutes?: number;
 }
 
-const { slug, title, description, pubDate, tags, body } = Astro.props;
-const readingTime = estimateReadingTime(body);
+const {
+  slug,
+  title,
+  description,
+  pubDate,
+  tags,
+  body,
+  readingTimeMinutes,
+} = Astro.props;
+const readingTime = readingTimeFor(body, readingTimeMinutes);
 ---
 
 <article

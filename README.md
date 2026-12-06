@@ -30,14 +30,17 @@ Everything author/site-identifying lives in **`src/consts.ts`** — name, site t
 
 Open `/admin`, sign in with the site owner password, fill in the post details
 and MDX body, then click **Publish post**. The editor stores the post in private
-Vercel Blob and asks Vercel to rebuild the site. The post appears after that
-build finishes. The admin session expires after seven days.
+Vercel Blob and asks Vercel to rebuild the site. The post appears after the
+deployment finishes and is assigned to the production domain. The dashboard
+lists posts created through this publisher so you can edit their content and
+metadata, including reading time, or delete them. Edits keep the existing post
+URL. Repository-authored MDX posts remain source-managed. The admin session
+expires after seven days.
 
 The publisher does not call GitHub or use GitHub credentials. Vercel still
 needs the project’s connected source repository to rebuild the static site.
-The publisher fails closed until you finish the Vercel setup below.
-The editor only creates posts. It does not provide edit, delete, backup, or
-export controls for posts stored in Blob.
+The publisher fails closed until you finish the Vercel setup below. Deleting a
+post removes its Blob copy; keep your own backup if you need recovery.
 
 ### From the command line
 
@@ -56,8 +59,10 @@ Frontmatter fields:
 | `pubDate` | yes | `YYYY-MM-DD` |
 | `updatedDate` | no | Shown next to the publish date if present |
 | `tags` | yes | Use 1 to 8 tags. Each tag must be 40 characters or fewer. |
+| `readingTimeMinutes` | no | Overrides the estimated reading time shown on cards and article pages. |
 | `draft` | no (default `false`) | |
 | `canonicalUrl` | no | Set this if the post is also syndicated to Dev.to / Hashnode, so search engines credit the canonical source |
+| `heroAlt` | no | Alternative text for the post's hero image |
 
 ## Diagrams and math
 
@@ -90,7 +95,12 @@ pages.
    provides `BLOB_READ_WRITE_TOKEN`.
 2. Create a Vercel Deploy Hook for the `main` branch.
    Add its URL as `VERCEL_DEPLOY_HOOK_URL`.
-3. Add these environment variables to the Vercel project:
+3. Open **Settings** → **Environments** → **Production** → **Branch Tracking**.
+   Enable **Auto-assign Custom Production Domains** so hook builds update the
+   production domains. If you leave it disabled, Vercel stages each build
+   without assigning domains. Promote staged builds from **Deployments** by
+   selecting **Promote to Production** from the deployment menu.
+4. Add these environment variables to the Vercel project:
 
 | Variable | Value | Environment |
 |---|---|---|
