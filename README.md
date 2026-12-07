@@ -34,9 +34,9 @@ Vercel Blob and asks Vercel to rebuild the site. The post appears after the
 deployment finishes and is assigned to the production domain. The dashboard
 lists posts created through this publisher so you can edit their content and
 metadata, including reading time, or delete them. Edits keep the existing post
-URL. A save uses the latest stored version even if the editor was opened
-earlier; avoid editing the same post in multiple tabs. Repository-authored MDX
-posts remain source-managed. The admin session expires after seven days.
+URL. The last save to finish wins, so avoid editing the same post in multiple
+tabs. Repository-authored MDX posts remain source-managed. The admin session
+expires after seven days.
 
 The publisher does not call GitHub or use GitHub credentials. Vercel still
 needs the project’s connected source repository to rebuild the static site.

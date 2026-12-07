@@ -450,17 +450,10 @@ export async function PUT(request: Request): Promise<Response> {
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: "text/markdown",
-        ifMatch: existing.etag,
       });
       updatedEtag = updated.etag;
     }
   } catch (error) {
-    if (error instanceof BlobPreconditionFailedError) {
-      return json(
-        { error: "This post changed elsewhere. Reload it before saving." },
-        409
-      );
-    }
     console.error(`Could not update post "${slug}" in Vercel Blob.`, error);
     return json({ error: "Could not save this post to storage." }, 502);
   }
