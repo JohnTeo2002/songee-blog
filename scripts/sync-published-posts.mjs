@@ -59,6 +59,7 @@ async function main() {
   }
 
   const blobs = await listPublishedPosts();
+  await mkdir(BLOG_DIR, { recursive: true });
   const localSlugs = new Set(
     (await collectMdxFiles(BLOG_DIR))
       .filter((file) => !file.startsWith(`${PUBLISHED_DIR}${path.sep}`))
